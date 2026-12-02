@@ -26,6 +26,7 @@ const GAMES = [
   ["vf","❓","Verdadero o falso","Mitos y verdades"],
   ["navidad","🎄","Navidad","Dulces de fiesta"],
   ["chuleta","📌","Chuleta","Resumen para repasar"],
+  ["buscador","🔎","Buscador de alimentos","Tabla de raciones de HC (160 alimentos)"],
 ];
 
 function buildMenu(cur){
@@ -247,6 +248,39 @@ function chuleta(){
   '<div class="card"><h2>Helados</h2><p>Rápidos (agua y azúcar): efecto a los 15 min. Lentos (con nata, chocolate, yogur, frutos secos): efecto a los 45 min.</p></div>');
 }
 
+// ---------- Buscador ----------
+function runBuscador(){
+  const T = window.TABLA||[];
+  const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const cats = ["Todas"].concat(T.map(r=>r[0]).filter((c,i,a)=>a.indexOf(c)===i));
+  let cat = "Todas", q = "";
+  h('<h1>🔎 Buscador de alimentos</h1>'+
+    '<div class="card"><p>Busca un alimento y mira cuántos gramos son <b>1 ración (10 g de HC)</b>, sus medidas habituales y su índice glucémico (I.G.).</p>'+
+    '<input type="search" id="bq" placeholder="Escribe un alimento (ej. manzana, arroz, pizza)" aria-label="Buscar alimento" style="width:100%;font-size:1.1rem;padding:.6rem;border:2px solid var(--line);border-radius:.6rem">'+
+    '<div id="bcats" class="menu" style="margin-top:.6rem"></div></div>'+
+    '<div id="bres"></div>'+
+    '<div class="card"><h2>Fuente</h2><p>Tabla de raciones de hidratos de carbono del Hospital de Antequera (Área Sanitaria Norte de Málaga, Servicio Andaluz de Salud), cuya bibliografía es la Fundación para la Diabetes. Los datos están copiados tal cual de esa tabla. * Alimentos con alto contenido en grasas no saludables y/o azúcares añadidos: no se recomienda su consumo y nunca deberían desplazar a los alimentos saludables. ** No se recomienda el consumo frecuente de bebidas alcohólicas ni refrescos azucarados. I.G.: verde = bajo (55 o menos), naranja = moderado (56-69), rojo = elevado (70 o más). Las cantidades son orientativas.</p></div>');
+  const $q = document.getElementById("bq"), $c = document.getElementById("bcats"), $r = document.getElementById("bres");
+  function igBadge(ig){ if(!ig) return ""; const n=+ig; const col = n>=70?"#f87171":n>=56?"#fdba74":"#86efac"; return '<span style="background:'+col+';border-radius:.5rem;padding:.1rem .5rem;font-weight:700;color:#14213d">I.G. '+esc(ig)+'</span>'; }
+  function draw(){
+    $c.innerHTML = cats.map(c=>'<button data-cat="'+esc(c)+'" class="'+(c===cat?"on":"")+'">'+esc(c)+'</button>').join("");
+    const nq = norm(q.trim());
+    const list = T.filter(r => (cat==="Todas"||r[0]===cat) && (!nq || norm(r[1]).includes(nq)));
+    if(!list.length){ $r.innerHTML='<div class="card"><p>No hay ningún alimento con ese nombre en la tabla.</p></div>'; return; }
+    $r.innerHTML = '<p style="color:#4b5a75">'+list.length+' alimento'+(list.length===1?"":"s")+'</p>' + list.map((r,i)=>{
+      const g = r[2]==="Libre" ? "<b>Libre</b> (no hace falta contar)" : '1 ración = <b>'+esc(r[2])+' g</b>';
+      const meds = r[3].length ? '<ul style="margin:.4rem 0 0;padding-left:1.2rem">'+r[3].map(m=>'<li>'+esc(m[0])+': <b>'+esc(m[1])+'</b> '+(m[1]==="1"?"ración":"raciones")+'</li>').join("")+'</ul>' : "";
+      const calc = r[2]!=="Libre" ? '<div style="margin-top:.5rem">Si comes <input type="number" min="0" inputmode="decimal" class="gcalc" data-g="'+esc(r[2])+'" placeholder="g" style="width:5.5rem"> g de este alimento: <b class="gout">–</b></div>' : "";
+      return '<div class="card"><h2 style="margin:0 0 .3rem">'+esc(r[1])+(r[5]?' '+esc(r[5]):'')+'</h2><div style="color:#4b5a75;font-size:.85rem">'+esc(r[0])+'</div><p style="margin:.4rem 0">'+g+' '+igBadge(r[4])+'</p>'+meds+calc+'</div>';
+    }).join("");
+  }
+  $q.addEventListener("input", ()=>{ q=$q.value; draw(); });
+  $c.addEventListener("click", e=>{ const b=e.target.closest("[data-cat]"); if(b){ cat=b.getAttribute("data-cat"); draw(); } });
+  $r.addEventListener("input", e=>{ const i=e.target.closest(".gcalc"); if(!i) return; const g=parseFloat(i.getAttribute("data-g")); const v=parseFloat(i.value.replace(",","."));
+    const out=i.parentNode.querySelector(".gout"); if(!(v>=0)){ out.textContent="–"; return; } const rr=v/g; out.textContent = fmtR(rr)+(rr===1?" ración":" raciones")+" ("+fmtR(rr*10)+" g de HC)"; });
+  draw();
+}
+
 function route(){
   const r = (location.hash||"").replace("#","")||"home";
   if(r==="home"){ return home(); }
@@ -260,6 +294,7 @@ function route(){
   if(r==="vf") return runVF();
   if(r==="navidad") return runNavidad();
   if(r==="chuleta") return chuleta();
+  if(r==="buscador") return runBuscador();
   if(CLASSIFY[r]) return runClassify(r);
   home();
 }
